@@ -8,7 +8,6 @@ t:skins/vis/skin/x2/uiskin.atlas:10358:application/unknown
 i:skins/vis/skin/x2/uiskin.png:113427:image/png
 t:skins/button.json:834:application/json
 t:skins/window.json:1208:application/json
-b:supabase.properties.example:236:application/unknown
 d:sounds:0:application/unknown
 a:sounds/kill.wav:37088:audio/x-wav
 a:sounds/shoot.wav:24740:audio/x-wav
@@ -43,6 +42,7 @@ t:fonts/bombard-14.fnt:10983:application/unknown
 i:fonts/bombard-26.png:11852:image/png
 t:fonts/bombard-26.fnt:10983:application/unknown
 i:fonts/bombard-36.png:17829:image/png
+b:supabase.properties:530:application/unknown
 d:tiles:0:application/unknown
 i:tiles/tilemap.png:61589:image/png
 b:tiles/overmap.tmx:2315829:application/unknown

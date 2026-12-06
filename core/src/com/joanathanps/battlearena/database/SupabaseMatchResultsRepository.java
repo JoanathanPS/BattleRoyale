@@ -19,6 +19,8 @@ public class SupabaseMatchResultsRepository implements MatchResultsRepository {
 
     private static final String TAG = "SupabaseMatchResultsRepository";
     private static final String CONFIG_FILE = "supabase.properties";
+    /** libGDX defaults to 1 s, which is too short for a server on another continent. */
+    private static final int TIMEOUT_MS = 10000;
 
     private final String url;
     private final String anonKey;
@@ -60,11 +62,9 @@ public class SupabaseMatchResultsRepository implements MatchResultsRepository {
                 && !loadedKey.contains("<your-anon-key>");
 
         if (configured) {
-            Gdx.app.log(TAG, "Supabase leaderboard configured for " + url);
+            Gdx.app.log(TAG, "Leaderboard online.");
         } else {
-            Gdx.app.log(TAG, "Supabase not configured - copy core/assets/supabase.properties.example "
-                    + "to core/assets/supabase.properties with your real URL and anon key. "
-                    + "Leaderboard features will be unavailable until then.");
+            Gdx.app.log(TAG, "No core/assets/supabase.properties: the leaderboard is offline.");
         }
     }
 
@@ -73,71 +73,82 @@ public class SupabaseMatchResultsRepository implements MatchResultsRepository {
         return configured;
     }
 
+    /** Asks the server to start the match clock. The callback gets the run id, or nothing when offline. */
     @Override
-    public void saveMatchResult(String playerName, String difficulty, int score, int kills,
-                                int survivalTimeSeconds, String result) {
+    public void startMatch(String difficulty, final MatchStartCallback callback) {
         if (!configured) {
-            Gdx.app.log(TAG, "Supabase not configured; skipping save of match result.");
             return;
         }
+        JsonValue body = new JsonValue(JsonValue.ValueType.object);
+        body.addChild("p_difficulty", new JsonValue(difficulty));
+        callRpc("start_match", body, new RpcCallback() {
+            @Override
+            public void done(int status, String response) {
+                if (status == 200 && response != null) {
+                    String runId = response.trim().replace("\"", "");
+                    if (!runId.isEmpty()) {
+                        callback.onStarted(runId);
+                    }
+                }
+            }
+        });
+    }
+
+    /** Sends the result; the server checks it against the match clock and computes the score. */
+    @Override
+    public void submitMatch(String runId, String playerName, int kills, int survivalTimeSeconds, boolean won) {
+        if (!configured || runId == null) {
+            return;
+        }
+        JsonValue body = new JsonValue(JsonValue.ValueType.object);
+        body.addChild("p_run", new JsonValue(runId));
+        body.addChild("p_player_name", new JsonValue(playerName));
+        body.addChild("p_kills", new JsonValue((long) kills));
+        body.addChild("p_survival_seconds", new JsonValue((long) survivalTimeSeconds));
+        body.addChild("p_won", new JsonValue(won));
+        callRpc("submit_match", body, null);
+    }
+
+    private interface RpcCallback {
+        void done(int status, String response);
+    }
+
+    private void callRpc(final String function, JsonValue body, final RpcCallback callback) {
         try {
-            JsonValue body = new JsonValue(JsonValue.ValueType.object);
-            body.addChild("player_name", new JsonValue(playerName));
-            body.addChild("difficulty", new JsonValue(difficulty));
-            body.addChild("score", new JsonValue((long) score));
-            body.addChild("kills", new JsonValue((long) kills));
-            body.addChild("survival_time_seconds", new JsonValue((long) survivalTimeSeconds));
-            body.addChild("result", new JsonValue(result));
-
-            String postUrl = url + "/rest/v1/match_results";
-            Gdx.app.log(TAG, "POST save match URL: " + postUrl);
-
-            String postBody = body.toJson(JsonWriter.OutputType.json);
-            Gdx.app.log(TAG, "POST save match body: " + postBody);
-
             Net.HttpRequest request = new HttpRequestBuilder()
                     .newRequest()
+                    .timeout(TIMEOUT_MS)
                     .method(Net.HttpMethods.POST)
-                    .url(postUrl)
+                    .url(url + "/rest/v1/rpc/" + function)
                     .header("apikey", anonKey)
                     .header("Authorization", "Bearer " + anonKey)
                     .header("Content-Type", "application/json")
-                    .header("Prefer", "return=minimal")
-                    .content(postBody)
+                    .content(body.toJson(JsonWriter.OutputType.json))
                     .build();
-
             Gdx.net.sendHttpRequest(request, new Net.HttpResponseListener() {
                 @Override
                 public void handleHttpResponse(Net.HttpResponse httpResponse) {
                     int status = httpResponse.getStatus().getStatusCode();
-                    String responseBody = null;
-                    try {
-                        responseBody = httpResponse.getResultAsString();
-                    } catch (Exception ignored) {
+                    String response = httpResponse.getResultAsString();
+                    if (status != 200) {
+                        Gdx.app.log(TAG, function + " failed with HTTP " + status + ": " + response);
                     }
-                    Gdx.app.log(TAG, "POST save response HTTP " + status + " body["
-                            + (responseBody == null ? "null" : responseBody.length()) + "]: "
-                            + (responseBody == null ? "" : responseBody.substring(0, Math.min(responseBody.length(), 400))));
-                    if (status == 200 || status == 201 || status == 204) {
-                        Gdx.app.log(TAG, "Match result saved for " + playerName + " (HTTP " + status + ").");
-                    } else {
-                        Gdx.app.log(TAG, "Save match result failed with HTTP " + status + " for " + playerName + ".");
+                    if (callback != null) {
+                        callback.done(status, response);
                     }
                 }
 
                 @Override
                 public void failed(Throwable t) {
-                    Gdx.app.log(TAG, "Save match result request failed for " + playerName + ": "
-                            + (t != null ? t.getMessage() : "unknown error"));
+                    Gdx.app.log(TAG, function + " failed: " + (t != null ? t.getMessage() : "unknown error"));
                 }
 
                 @Override
                 public void cancelled() {
-                    Gdx.app.log(TAG, "Save match result request cancelled for " + playerName + ".");
                 }
             });
         } catch (Exception e) {
-            Gdx.app.log(TAG, "Error sending save request for " + playerName + ": " + e.getMessage());
+            Gdx.app.log(TAG, function + " could not be sent: " + e.getMessage());
         }
     }
 
@@ -152,10 +163,9 @@ public class SupabaseMatchResultsRepository implements MatchResultsRepository {
                     + "?select=player_name,difficulty,score,kills,survival_time_seconds,result,created_at"
                     + "&order=score.desc&limit=" + limit;
 
-            Gdx.app.log(TAG, "GET leaderboard URL: " + query);
-
             Net.HttpRequest request = new HttpRequestBuilder()
                     .newRequest()
+                    .timeout(TIMEOUT_MS)
                     .method(Net.HttpMethods.GET)
                     .url(query)
                     .header("apikey", anonKey)
@@ -169,9 +179,6 @@ public class SupabaseMatchResultsRepository implements MatchResultsRepository {
                     try {
                         int status = httpResponse.getStatus().getStatusCode();
                         String body = httpResponse.getResultAsString();
-                        Gdx.app.log(TAG, "GET leaderboard response HTTP " + status + " body["
-                                + (body == null ? "null" : body.length()) + "]: "
-                                + (body == null ? "" : body.substring(0, Math.min(body.length(), 400))));
                         if (status != 200 && status != 201) {
                             callback.onFailure("Leaderboard request failed with HTTP " + status
                                     + " (" + (body == null ? "" : body) + ").");

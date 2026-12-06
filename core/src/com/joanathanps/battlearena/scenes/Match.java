@@ -16,6 +16,7 @@ import com.badlogic.gdx.utils.viewport.FitViewport;
 import com.badlogic.gdx.utils.viewport.Viewport;
 import com.joanathanps.battlearena.BattleRoyaleLite;
 import com.joanathanps.battlearena.audio.AudioManager;
+import com.joanathanps.battlearena.database.MatchResultsRepository;
 import com.joanathanps.battlearena.entities.Enemy;
 import com.joanathanps.battlearena.entities.Player;
 import com.joanathanps.battlearena.entities.Soldier;
@@ -97,6 +98,8 @@ public class Match implements Screen {
     private float gameOverTimer = -1f;
     private boolean won;
     private int placement;
+    /** Server-side id for this match, set once the leaderboard answers; null when offline. */
+    private volatile String runId;
 
     public Match(Difficulty difficulty) {
         this.difficulty = difficulty;
@@ -132,6 +135,13 @@ public class Match implements Screen {
         gameOver = new GameOver(this);
 
         input = new InputTracker(viewport);
+        game.getMatchResultsRepository().startMatch(difficulty.getLabel(),
+                new MatchResultsRepository.MatchStartCallback() {
+                    @Override
+                    public void onStarted(String id) {
+                        runId = id;
+                    }
+                });
         Vector2 spawn = player.getBody().getPosition();
         camera.position.set(spawn.x, spawn.y, 0);
         enterState(GameState.RUNNING);
@@ -419,6 +429,10 @@ public class Match implements Screen {
 
     public void addBullet(Bullet bullet) {
         bullets.add(bullet);
+    }
+
+    public String getRunId() {
+        return runId;
     }
 
     public Difficulty getDifficulty() {

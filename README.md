@@ -84,9 +84,11 @@ After `desktop:webDist`, update the JAR's size and SHA-256 shown in `web/index.h
 
 ### Leaderboard
 
-The game reads Supabase credentials from `core/assets/supabase.properties`, which is not committed. Copy `supabase.properties.example` next to it and fill in the project URL and anon key. Without it the game runs normally and the leaderboard screen says it is offline.
+Scores are checked on the server, so a modified client or a hand-made request cannot post a fake one. When a match starts, the game calls `start_match`, which records the start time in Supabase. When it ends, `submit_match` rejects a survival time longer than the server's own clock, more kills than there were bots, or a second submission of the same match, and then computes the score itself. Nobody can insert into `match_results` directly. The SQL is in `supabase/migrations/`.
 
-It expects a `match_results` table with `player_name`, `difficulty`, `score`, `kills`, `survival_time_seconds`, `result` and `created_at`, readable and insertable by the anon role.
+`core/assets/supabase.properties` holds the project URL and the public anon key. That key can only read the leaderboard and call those two functions. To point a fork at your own project, apply the migration there and change the two values.
+
+The checks rule out impossible results, not every cheat: someone who changes the game itself can still claim kills they didn't get, as long as the numbers stay possible.
 
 ## Project layout
 

@@ -12,7 +12,6 @@ import com.badlogic.gdx.utils.Disposable;
 import com.badlogic.gdx.utils.Scaling;
 import com.badlogic.gdx.utils.viewport.FitViewport;
 import com.joanathanps.battlearena.BattleRoyaleLite;
-import com.joanathanps.battlearena.database.MatchResultsRepository;
 import com.joanathanps.battlearena.entities.Soldier;
 import com.joanathanps.battlearena.graphics.FontGenerator;
 import com.joanathanps.battlearena.graphics.ResourceHandler;
@@ -34,14 +33,15 @@ public class GameOver implements Disposable {
         stage = new Stage(new FitViewport(GAME_WIDTH, GAME_HEIGHT, new OrthographicCamera()), match.getBatch());
     }
 
-    /** Score: 100 per kill, 500 for a win, 10 per second survived. */
+    /** Score: 100 per kill, 500 for a win, 10 per second survived. The server computes the same. */
     public static int score(int kills, boolean won, int seconds) {
         return kills * 100 + (won ? 500 : 0) + seconds * 10;
     }
 
     public void show(boolean won, int placement, int kills, int seconds, Soldier killer) {
         int score = score(kills, won, seconds);
-        saveResult(won, kills, seconds, score);
+        BattleRoyaleLite.get().getMatchResultsRepository().submitMatch(match.getRunId(),
+                PlayerSettings.getPlayerName(), kills, seconds, won);
 
         Skin skin = match.getResources().getSkin(ResourceHandler.SkinPaths.BUTTON_SKIN);
         Image scrim = new Image(match.getResources().getTexture(ResourceHandler.TexturePath.BLACK_BACKGROUND));
@@ -103,14 +103,6 @@ public class GameOver implements Disposable {
     private void addStat(Table stats, String label, String value) {
         stats.add(new Label(label, style(18, new Color(0.7f, 0.7f, 0.7f, 1f)))).left().padRight(28);
         stats.add(new Label(value, style(22, Color.WHITE))).left().row();
-    }
-
-    private void saveResult(boolean won, int kills, int seconds, int score) {
-        MatchResultsRepository repository = BattleRoyaleLite.get().getMatchResultsRepository();
-        if (repository != null) {
-            repository.saveMatchResult(PlayerSettings.getPlayerName(), match.getDifficulty().getLabel(),
-                    score, kills, seconds, won ? "WIN" : "LOSS");
-        }
     }
 
     private Label.LabelStyle style(int size, Color color) {
