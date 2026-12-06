@@ -325,6 +325,17 @@ button:disabled {
   color: var(--ink-soft);
 }
 
+.gh {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  color: var(--ink);
+}
+.gh:hover {
+  background: var(--land);
+}
 @media (min-width: 820px) {
   .hud {
     display: flex;
@@ -351,9 +362,13 @@ button:disabled {
     min-height: 40px;
   }
   .bar nav {
+    order: 2;
     width: 100%;
     margin-left: 0;
     justify-content: space-between;
+  }
+  .gh {
+    margin-left: auto;
   }
   .bar nav a {
     padding: 0 6px;
@@ -1010,6 +1025,37 @@ tr.top {
 }
 .dl p {
   font-size: 17px;
+}
+
+/* ---------- 6. Author's note ---------- */
+.author {
+  background: var(--paper);
+  padding: clamp(32px, 5vw, 64px) 0;
+}
+.author__in {
+  display: grid;
+  gap: 24px;
+}
+@media (min-width: 900px) {
+  .author__in {
+    grid-template-columns: 1fr 1.6fr;
+    align-items: start;
+  }
+}
+.author__body {
+  display: grid;
+  gap: 14px;
+  justify-items: start;
+  max-width: 62ch;
+}
+.author__body p {
+  font-size: 19px;
+  line-height: 1.5;
+}
+.author__sig {
+  font: 800 italic 28px/1 var(--hud);
+  text-transform: uppercase;
+  color: var(--zone);
 }
 
 /* ---------- Footer ---------- */
